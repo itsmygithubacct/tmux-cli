@@ -1,0 +1,6 @@
+tmux-cli (0.7.9.8+packaging1) UNRELEASED; urgency=medium
+
+  * Install tb and its library under /usr/share/tmux-cli, with /usr/bin/tb
+    linked to that copy. Developer installs still link a checkout.
+
+ -- itsmygithubacct <itsmygithubacct@users.noreply.github.com>  Fri, 20 Nov 2026 06:02:10 +0000
