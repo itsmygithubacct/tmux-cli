@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from . import config
+from .tmux_bin import tmux_argv
 from .session_log_writer import (
     _archive_matches_source,
     _atomic_json,
@@ -147,7 +148,7 @@ def _ensure_dir() -> None:
 def _list_panes(session: str) -> list[PaneCaptureInfo]:
     """Return capture metadata for every pane in ``session``."""
     result = subprocess.run(
-        ["tmux", "list-panes", "-s", "-t", f"={session}", "-F", _PANE_FORMAT],
+        tmux_argv("list-panes", "-s", "-t", f"={session}", "-F", _PANE_FORMAT),
         capture_output=True,
         text=True,
         timeout=5,
@@ -190,7 +191,7 @@ def _all_tmux_sessions() -> set[str] | None:
     """
     try:
         result = subprocess.run(
-            ["tmux", "list-sessions", "-F", "#{session_name}"],
+            tmux_argv("list-sessions", "-F", "#{session_name}"),
             capture_output=True,
             text=True,
             timeout=5,
@@ -292,7 +293,7 @@ def ensure_logging(session: str) -> None:
         # writers. Later calls use -o, configuring only panes with no pipe.
         options = [] if migrate_existing_pipe else ["-o"]
         result = subprocess.run(
-            ["tmux", "pipe-pane", *options, "-t", pane["pane_id"], command],
+            tmux_argv("pipe-pane", *options, "-t", pane["pane_id"], command),
             capture_output=True,
             text=True,
             timeout=5,

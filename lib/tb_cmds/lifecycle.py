@@ -9,6 +9,7 @@ import secrets
 import sys
 
 from .. import output, sessions
+from ..tmux_bin import tmux_argv
 from ..errors import (
     SessionExists,
     SessionNotFound,
@@ -68,7 +69,7 @@ def cmd_new(args: argparse.Namespace) -> int:
         # Print the resolved name so --auto callers can capture it.
         print(name)
     if args.attach:
-        os.execvp("tmux", ["tmux", "attach-session", "-t", f"={name}"])
+        os.execvp("tmux", tmux_argv("attach-session", "-t", f"={name}"))
     return 0
 
 
@@ -246,7 +247,7 @@ def cmd_attach(args: argparse.Namespace) -> int:
     ok, err = sessions.select_target(t)
     if not ok:
         raise TmuxFailed(err)
-    os.execvp("tmux", ["tmux", "attach-session", "-t", f"={t.session}"])
+    os.execvp("tmux", tmux_argv("attach-session", "-t", f"={t.session}"))
     return 0  # unreachable
 
 
@@ -263,7 +264,7 @@ def cmd_a(args: argparse.Namespace) -> int:
         )
         if not ok:
             raise TmuxFailed(err)
-    os.execvp("tmux", ["tmux", "attach-session", "-t", f"={name}"])
+    os.execvp("tmux", tmux_argv("attach-session", "-t", f"={name}"))
     return 0  # unreachable
 
 
