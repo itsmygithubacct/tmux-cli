@@ -11,7 +11,8 @@ import argparse
 import json
 import time
 
-from .. import output, sessions
+from .. import output, pane_jobs, sessions
+from ..errors import UsageError
 from ._common import (
     nonnegative_float,
     positive_float,
@@ -23,8 +24,10 @@ from ._common import (
 
 def cmd_wait(args: argparse.Namespace) -> int:
     t = require_target(args.target)
+    if args.jobs and not pane_jobs.supported():
+        raise UsageError("--jobs needs /proc, which this system does not have")
     ok, err = sessions.wait_idle(
-        t, idle_sec=args.idle, timeout_sec=args.timeout,
+        t, idle_sec=args.idle, timeout_sec=args.timeout, jobs=args.jobs,
     )
     if not ok:
         raise wait_error(err)
@@ -92,6 +95,8 @@ def register(sub, common) -> None:
                    help="seconds of silence required (default: 2)")
     p.add_argument("--timeout", type=nonnegative_float, default=0,
                    help="overall timeout (0 = no timeout)")
+    p.add_argument("--jobs", action="store_true",
+                   help="also wait for commands the pane's program started")
     p.set_defaults(func=cmd_wait)
 
     p = sub.add_parser("watch", help="stream activity events for a session",

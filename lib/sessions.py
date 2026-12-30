@@ -14,6 +14,7 @@ import subprocess
 import time
 from typing import TypedDict
 
+from . import pane_jobs
 from .errors import UsageError
 from .targeting import Target
 from .tmux_bin import tmux_argv
@@ -618,32 +619,52 @@ def _idle_probe(pane_id: str) -> tuple[str, str]:
     )
 
 
-def wait_idle(target: Target, idle_sec: float,
-              timeout_sec: float = 0) -> tuple[bool, str]:
+def pin_pane(target: Target) -> tuple[Target | None, int, str]:
+    """Resolve ``target`` to one exact pane: ``(pinned, pane_pid, error)``.
+
+    A session target follows whichever window is selected. The pinned target
+    names the pane by its tmux id, so it stays on the same pane.
+    """
+    gone = f"no such session: {target.session}"
+    if not exists(target.session):
+        return None, 0, gone
+    status, found = _tmux_probe(
+        "display-message", "-p", "-t", target.as_tmux_target(),
+        "#{window_id} #{pane_id} #{pane_pid}")
+    if status == "error":
+        return None, 0, found
+    parts = found.split()
+    if status == "gone" or len(parts) != 3 or not parts[1].startswith("%"):
+        return None, 0, f"no such session or pane: {target}"
+    return Target(target.session, parts[0], parts[1]), int(parts[2]), ""
+
+
+def wait_idle(target: Target, idle_sec: float, timeout_sec: float = 0,
+              jobs: bool = False) -> tuple[bool, str]:
     """Block until pane has been quiet for ``idle_sec`` seconds.
 
     Quiet = no change in the pane's text, colours, scrollback size or cursor.
     The pane is resolved once at the start, so selecting another window does
     not change which pane is watched. ``timeout_sec`` of 0 means no timeout.
 
+    With ``jobs``, a pane is also busy while a command that its program started
+    is still running, even if the screen is still. See ``lib/pane_jobs.py``.
+
     A failure message starts with ``no such session`` when the session or pane
     is missing or goes away, and with ``timed out after`` on expiry.
     """
     gone = f"no such session: {target.session}"
-    if not exists(target.session):
-        return False, gone
-    status, found = _tmux_probe(
-        "display-message", "-p", "-t", target.as_tmux_target(), "#{pane_id}")
-    pane_id = found.strip()
-    if status == "error":
-        return False, found
-    if status == "gone" or not pane_id.startswith("%"):
-        return False, f"no such session or pane: {target}"
+    pinned, pane_pid, err = pin_pane(target)
+    if pinned is None:
+        return False, err
+    pane_id = pinned.pane or ""
 
     started = last_seen = time.monotonic()
     last_state: str | None = None
     quiet = 0.0
     failures = 0
+    running: list[str] = []
+    next_scan = 0.0
     poll = 0.2
     while True:
         status, state = _idle_probe(pane_id)
@@ -656,16 +677,24 @@ def wait_idle(target: Target, idle_sec: float,
                 return False, state
         else:
             failures = 0
-            if state == last_state:
+            if state == last_state and not running:
                 quiet += min(now - last_seen, _IDLE_MAX_STEP_SEC)
             else:
                 last_state = state
                 quiet = 0.0
+            # Reading every process is slow next to a tmux query, so do it once
+            # a second, and always before the pane is called idle.
+            if jobs and (now >= next_scan or quiet >= idle_sec):
+                running = pane_jobs.running(pane_pid)
+                next_scan = now + 1.0
+                if running:
+                    quiet = 0.0
             if quiet >= idle_sec:
                 return True, ""
         last_seen = now
         if timeout_sec > 0 and now - started >= timeout_sec:
-            return False, f"timed out after {timeout_sec}s"
+            detail = f"; still running: {', '.join(running)}" if running else ""
+            return False, f"timed out after {timeout_sec}s{detail}"
         time.sleep(poll)
 
 

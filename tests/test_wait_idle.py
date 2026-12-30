@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from lib import sessions  # noqa: E402
+from lib import exec_runner, pane_jobs, sessions  # noqa: E402
 from lib.errors import SessionNotFound, Timeout, TmuxFailed  # noqa: E402
 from lib.targeting import Target, parse  # noqa: E402
 from lib.tb_cmds._common import wait_error  # noqa: E402
@@ -44,8 +44,8 @@ class WaitLoopTests(unittest.TestCase):
             calls["n"] += 1
             return result
 
-        with mock.patch.object(sessions, "exists", return_value=True), \
-             mock.patch.object(sessions, "_tmux_probe", return_value=("ok", "%1\n")), \
+        with mock.patch.object(sessions, "pin_pane",
+                               return_value=(Target("work", "@1", "%1"), 1, "")), \
              mock.patch.object(sessions, "_idle_probe", side_effect=probe), \
              mock.patch.object(sessions, "time", clock):
             result = sessions.wait_idle(Target("work"), idle, timeout)
@@ -142,6 +142,41 @@ class RealTmuxTests(unittest.TestCase):
         ok, err = sessions.wait_idle(Target("gone"), 3.0, 8.0)
         self.assertFalse(ok)
         self.assertIsInstance(wait_error(err), SessionNotFound)
+
+    @unittest.skipUnless(pane_jobs.supported(), "needs /proc")
+    def test_background_command_is_a_job(self):
+        # The screen is still, but the pane's program has a command running.
+        self.start("agent", "setsid sleep 4 & exec cat")
+        self.assertEqual(sessions.wait_idle(Target("agent"), 0.5, 3.0), (True, ""))
+        ok, err = sessions.wait_idle(Target("agent"), 1.0, 2.0, jobs=True)
+        self.assertFalse(ok)
+        self.assertIn("still running: sleep 4", err)
+        self.assertEqual(
+            sessions.wait_idle(Target("agent"), 0.5, 8.0, jobs=True), (True, ""))
+
+    @unittest.skipUnless(pane_jobs.supported(), "needs /proc")
+    def test_helper_in_the_pane_session_is_not_a_job(self):
+        self.start("helper", "sleep 30 & exec cat")
+        self.assertEqual(
+            sessions.wait_idle(Target("helper"), 1.0, 4.0, jobs=True), (True, ""))
+
+    def test_exec_idle_stays_on_its_pane(self):
+        self.start("exec", "cat")
+        self.tmux("new-window", "-d", "-t", "exec:", "cat")
+        timer = threading.Timer(
+            0.3, self.tmux, ("select-window", "-t", "exec:1"))
+        timer.start()
+        self.addCleanup(timer.join)
+        result = exec_runner.exec_idle(Target("exec"), "hello", 1.0, 6.0)
+        self.assertIn("hello", result["output"])
+
+
+class JobParsingTests(unittest.TestCase):
+    def test_command_name_with_spaces_and_parentheses(self):
+        text = "42 (a) b (c) S 7 42 9 " + " ".join(["0"] * 15) + " 1234 0"
+        item = pane_jobs._parse_stat(text)
+        self.assertEqual((item.pid, item.ppid, item.sid, item.state, item.start),
+                         (42, 7, 9, "S", 1234))
 
 
 if __name__ == "__main__":

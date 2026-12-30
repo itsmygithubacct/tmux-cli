@@ -374,7 +374,7 @@ launched `tb`.
 
 ### Observe
 
-#### `tb wait <target> [--idle SEC] [--timeout SEC]`
+#### `tb wait <target> [--idle SEC] [--timeout SEC] [--jobs]`
 
 Blocks until the pane has been silent for `--idle` seconds: no change in its
 text, colours, scrollback size or cursor. Default idle: 2. `--timeout 0`
@@ -383,7 +383,18 @@ the session or pane goes away while waiting. The pane that is active at the
 start is the one watched, even if another window is selected later.
 
 Silence is not proof of completion: a program that thinks without printing
-looks idle. Choose an `--idle` longer than its longest quiet spell. Pairs nicely with `send` to say "fire
+looks idle. Choose an `--idle` longer than its longest quiet spell.
+
+`--jobs` (Linux only) also treats the pane as busy while a command started by
+its program is still running. Use it for coding agents, which can sit with a
+still screen until a background command ends. On expiry, the message names what
+is still running. Two limits: a server the agent leaves running keeps the pane
+busy, so pair `--jobs` with `--timeout`; and wake-ups with no local process,
+such as a built-in timer or a remote job, cannot be seen.
+
+```bash
+tb wait agent --idle 30 --jobs --timeout 3600
+``` Pairs nicely with `send` to say "fire
 command, wait for the shell to be ready again, read."
 
 ```bash

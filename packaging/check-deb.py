@@ -21,7 +21,7 @@ def main() -> None:
         check=True, capture_output=True, text=True).stdout
     if "Package: tmux-cli\n" not in fields:
         fail(f"unexpected package fields:\n{fields}")
-    if "Version: 0.7.9.9+packaging1\n" not in fields:
+    if "Version: 0.7.9.10+packaging1\n" not in fields:
         fail(f"unexpected version:\n{fields}")
     if "Architecture: all\n" not in fields:
         fail(f"unexpected architecture:\n{fields}")
@@ -34,7 +34,7 @@ def main() -> None:
         tree = root / "usr/share/tmux-cli"
         if not (tree / "lib/version.py").is_file():
             fail("library missing")
-        if "__version__ = \"0.7.9.9\"" not in (tree / "lib/version.py").read_text():
+        if "__version__ = \"0.7.9.10\"" not in (tree / "lib/version.py").read_text():
             fail("library version differs")
         if not (tree / "bin/ttyd_wrap.sh").is_file():
             fail("ttyd wrapper missing")
@@ -45,7 +45,7 @@ def main() -> None:
         shown = subprocess.run(
             ["python3", str(link), "--version"],
             check=True, capture_output=True, text=True).stdout.strip()
-        if shown != "tb 0.7.9.9":
+        if shown != "tb 0.7.9.10":
             fail(f"version output is {shown!r}")
     print("check-deb: passed")
 

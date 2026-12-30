@@ -7,7 +7,7 @@ import sys
 
 from .. import exec_runner, output, sessions
 from ..errors import TmuxFailed, UsageError
-from ._common import positive_float, require_target
+from ._common import positive_float, require_target, wait_error
 
 
 def cmd_send(args: argparse.Namespace) -> int:
@@ -83,7 +83,7 @@ def cmd_exec(args: argparse.Namespace) -> int:
         interrupt_on_timeout=not args.no_interrupt,
     )
     if "error" in result:
-        raise TmuxFailed(result["error"])
+        raise wait_error(result["error"])
     if args.json:
         # No nested "ok" — the outer envelope carries that already.
         output.emit_json(result)

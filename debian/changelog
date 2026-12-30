@@ -1,3 +1,10 @@
+tmux-cli (0.7.9.10+packaging1) UNRELEASED; urgency=medium
+
+  * tb wait --jobs: also wait for commands that the pane's program started.
+  * tb exec: use the same idle check as tb wait on panes without a shell.
+
+ -- itsmygithubacct <itsmygithubacct@users.noreply.github.com>  Wed, 30 Dec 2026 00:14:08 -0800
+
 tmux-cli (0.7.9.9+packaging1) UNRELEASED; urgency=medium
 
   * tb wait: notice colour changes and identical scrolling lines, keep to one

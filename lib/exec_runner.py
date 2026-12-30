@@ -226,7 +226,6 @@ def _new_lines(before_lines: list[str], after_lines: list[str]) -> list[str]:
 def exec_idle(target: Target, command: str,
               idle_sec: float = 2.0,
               timeout_sec: float = 30.0,
-              poll_sec: float = 0.2,
               clear: bool = False,
               interrupt_on_timeout: bool = True) -> dict:
     """Send command, wait for pane to be quiet for ``idle_sec``, return diff.
@@ -237,6 +236,11 @@ def exec_idle(target: Target, command: str,
     the shell's view of the spawn; in idle mode we return ``null`` rather
     than lie.
     """
+    # Send to, watch and read one exact pane, even if another window is selected.
+    pinned, _, err = sessions.pin_pane(target)
+    if pinned is None:
+        return {"ok": False, "error": err}
+    target = pinned
     ok, before = sessions.capture_target(target, lines=5000)
     if not ok:
         return {"ok": False, "error": before}
@@ -250,31 +254,17 @@ def exec_idle(target: Target, command: str,
     if not ok:
         return {"ok": False, "error": err}
 
-    # Track the last captured content and the monotonic time it last changed.
-    # Compare content directly rather than its hash() — hash() risks a
-    # (tiny) collision that would falsely read the pane as quiet.
-    state: dict = {"prev": None, "last_change": time.monotonic(), "err": None, "capture": ""}
-
-    def check_idle() -> tuple[bool, str]:
-        ok, snap = sessions.capture_target(target, lines=5000)
-        if not ok:
-            state["err"] = snap
-            return True, snap  # break out; caller checks state["err"]
-        state["capture"] = snap
-        now = time.monotonic()
-        if snap != state["prev"]:
-            state["prev"] = snap
-            state["last_change"] = now
-        return (now - state["last_change"] >= idle_sec), snap
-
-    hit, _ = _poll_until(check_idle, deadline=t0 + timeout_sec, interval=poll_sec)
-    if state["err"] is not None:
-        return {"ok": False, "error": state["err"]}
-    after = state["capture"]
-    if not hit:
+    # The same check as ``tb wait``, so both agree on what idle means.
+    ok, err = sessions.wait_idle(target, idle_sec, timeout_sec)
+    if not ok:
+        if not err.startswith("timed out after"):
+            return {"ok": False, "error": err}
         if interrupt_on_timeout:
             sessions.send_keys(target, "C-c")
         raise Timeout(f"exec timed out after {timeout_sec}s (idle strategy)")
+    ok, after = sessions.capture_target(target, lines=5000)
+    if not ok:
+        return {"ok": False, "error": after}
 
     # New content = everything after the pre-send capture's content.
     after_lines = after.rstrip("\n").split("\n")
