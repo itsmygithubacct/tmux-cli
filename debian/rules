@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+# The program finds its library next to tb.py. The package copies that tree
+# and links /usr/bin/tb at it. make install keeps linking a developer checkout.
+
+D := debian/tmux-cli/usr/share/tmux-cli
+
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	install -d $(D)/bin
+	install -m 0755 tb.py $(D)/tb.py
+	install -m 0755 bin/ttyd_wrap.sh $(D)/bin/ttyd_wrap.sh
+	cp -a lib $(D)/lib
+	find $(D) -depth -name __pycache__ -type d -exec rm -rf {} +
+	find $(D) -type f -name '*.pyc' -delete

@@ -11,7 +11,7 @@ inside submodules keep working.
 
 from __future__ import annotations
 
-from . import bulk, config_cmd, lifecycle, logs, observe, read, web, write
+from . import bulk, config_cmd, lifecycle, logs, observe, read, servers, web, write
 from ._common import parse_target, require_target
 
 __all__ = ["parse_target", "require_target", "register_all"]
@@ -26,6 +26,7 @@ def register_all(subparsers, common) -> None:
     bulk.register(subparsers, common)
     config_cmd.register(subparsers, common)
     logs.register(subparsers, common)
+    servers.register(subparsers, common)
     _register_extension_verbs(subparsers, common)
 
 

@@ -32,6 +32,7 @@ if str(_SCRIPT_DIR) not in sys.path:
 from lib.version import __version__
 from lib import output, sessions
 from lib.errors import NoTmuxServer, TBError, UsageError
+from lib.tmux_bin import validate_socket
 from lib.tb_cmds import register_all
 
 
@@ -46,7 +47,9 @@ VERSION = __version__
 # it never overwrites the other position); we then fill the missing defaults
 # once after parsing. Net effect: --json/--quiet/--no-header work in *both*
 # positions.
-_GLOBAL_FLAG_DEFAULTS = {"json": False, "quiet": False, "no_header": False}
+_GLOBAL_FLAG_DEFAULTS = {
+    "json": False, "quiet": False, "no_header": False, "socket": None,
+}
 
 
 class _ArgumentParser(argparse.ArgumentParser):
@@ -78,6 +81,8 @@ def _build_common_parent() -> argparse.ArgumentParser:
                         help="for table-output verbs, skip the header row")
     common.add_argument("--version", action="version", version=f"tb {VERSION}",
                         help="print version and exit")
+    common.add_argument("--socket", default=argparse.SUPPRESS,
+                        help="absolute tmux socket; also read from TB_SOCKET")
     return common
 
 
@@ -138,6 +143,12 @@ def main(argv: list[str] | None = None) -> int:
         args = p.parse_args(argv)
         _normalize_global_flags(args)
         wants_json = args.json
+
+        chosen = args.socket or os.environ.get("TB_SOCKET", "")
+        if chosen:
+            os.environ["TB_SOCKET"] = validate_socket(chosen)
+        elif "TB_SOCKET" in os.environ:
+            del os.environ["TB_SOCKET"]
 
         func = getattr(args, "func", None)
         if func is None:

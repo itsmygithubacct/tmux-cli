@@ -16,6 +16,7 @@ from typing import TypedDict
 
 from .errors import UsageError
 from .targeting import Target
+from .tmux_bin import tmux_argv
 
 
 # -----------------------------------------------------------------------------
@@ -69,7 +70,7 @@ def server_running() -> bool:
     """
     try:
         r = subprocess.run(
-            ["tmux", "list-sessions"],
+            tmux_argv("list-sessions"),
             capture_output=True, text=True, timeout=5,
         )
     except FileNotFoundError:
@@ -104,7 +105,7 @@ def server_responsive(timeout: float = 2.0) -> bool:
     """
     try:
         r = subprocess.run(
-            ["tmux", "display-message", "-p", "ok"],
+            tmux_argv("display-message", "-p", "ok"),
             capture_output=True, text=True, timeout=timeout,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -115,7 +116,7 @@ def server_responsive(timeout: float = 2.0) -> bool:
 def list_sessions() -> list[Session]:
     try:
         r = subprocess.run(
-            ["tmux", "list-sessions", "-F", _SESSION_FORMAT],
+            tmux_argv("list-sessions", "-F", _SESSION_FORMAT),
             capture_output=True, text=True, timeout=5,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -177,7 +178,7 @@ def list_panes() -> list[PaneInfo]:
     """All panes across all sessions — one row per pane."""
     try:
         r = subprocess.run(
-            ["tmux", "list-panes", "-a", "-F", _PANE_FORMAT],
+            tmux_argv("list-panes", "-a", "-F", _PANE_FORMAT),
             capture_output=True, text=True, timeout=5,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -219,7 +220,7 @@ def list_panes() -> list[PaneInfo]:
 def exists(session: str) -> bool:
     try:
         r = subprocess.run(
-            ["tmux", "has-session", "-t", f"={session}"],
+            tmux_argv("has-session", "-t", f"={session}"),
             capture_output=True, timeout=5,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -247,7 +248,7 @@ def _validate_name(name: str) -> None:
 def kill(session: str) -> tuple[bool, str]:
     try:
         r = subprocess.run(
-            ["tmux", "kill-session", "-t", f"={session}"],
+            tmux_argv("kill-session", "-t", f"={session}"),
             capture_output=True, text=True, timeout=5,
         )
     except FileNotFoundError:
@@ -277,8 +278,8 @@ def new_session(name: str, cwd: str | None = None, cmd: str | None = None,
         return False, str(e)
     if exists(name):
         return False, f"session '{name}' already exists"
-    args = ["tmux", "new-session", "-d", "-s", name,
-            "-x", str(width), "-y", str(height)]
+    args = tmux_argv("new-session", "-d", "-s", name,
+            "-x", str(width), "-y", str(height))
     if cwd:
         args += ["-c", cwd]
     if cmd:
@@ -308,7 +309,7 @@ def rename(old: str, new_name: str) -> tuple[bool, str]:
         return False, f"session '{new_name}' already exists"
     try:
         r = subprocess.run(
-            ["tmux", "rename-session", "-t", f"={old}", new_name],
+            tmux_argv("rename-session", "-t", f"={old}", new_name),
             capture_output=True, text=True, timeout=5,
         )
     except FileNotFoundError:
@@ -345,9 +346,9 @@ def select_target(target: Target) -> tuple[bool, str]:
     if target.window is None:
         return True, ""
     if target.pane is None:
-        argv = ["tmux", "select-window", "-t", target.as_tmux_target()]
+        argv = tmux_argv("select-window", "-t", target.as_tmux_target())
     else:
-        argv = ["tmux", "select-pane", "-t", target.as_tmux_target()]
+        argv = tmux_argv("select-pane", "-t", target.as_tmux_target())
     try:
         result = subprocess.run(
             argv,
@@ -377,8 +378,8 @@ def capture_target(target: Target, lines: int = 2000,
     for polling and tailing clients while retaining tmux's precise error when
     a session or pane disappears between snapshots.
     """
-    cmd = ["tmux", "capture-pane", "-t", target.as_tmux_target(),
-           "-p", "-J", "-S", f"-{lines}"]
+    cmd = tmux_argv("capture-pane", "-t", target.as_tmux_target(),
+           "-p", "-J", "-S", f"-{lines}")
     if ansi:
         cmd.append("-e")
     try:
@@ -405,8 +406,8 @@ def capture_target(target: Target, lines: int = 2000,
 def session_activity(target: Target) -> int | None:
     try:
         r = subprocess.run(
-            ["tmux", "display-message", "-p", "-t", target.as_tmux_target(),
-             "#{session_activity}"],
+            tmux_argv("display-message", "-p", "-t", target.as_tmux_target(),
+             "#{session_activity}"),
             capture_output=True, text=True, timeout=5,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -422,8 +423,8 @@ def session_activity(target: Target) -> int | None:
 def pane_current_command(target: Target) -> str | None:
     try:
         r = subprocess.run(
-            ["tmux", "display-message", "-p", "-t", target.as_tmux_target(),
-             "#{pane_current_command}"],
+            tmux_argv("display-message", "-p", "-t", target.as_tmux_target(),
+             "#{pane_current_command}"),
             capture_output=True, text=True, timeout=5,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -443,7 +444,7 @@ def enter_copy_mode(session: str) -> tuple[bool, str]:
         return False, f"no such session: {session}"
     try:
         r = subprocess.run(
-            ["tmux", "copy-mode", "-t", f"{session}:"],
+            tmux_argv("copy-mode", "-t", f"{session}:"),
             capture_output=True, text=True, timeout=5,
         )
     except FileNotFoundError:
@@ -465,7 +466,7 @@ def zoom_pane(session: str) -> tuple[bool, str]:
         return False, f"no such session: {session}"
     try:
         r = subprocess.run(
-            ["tmux", "resize-pane", "-t", f"{session}:", "-Z"],
+            tmux_argv("resize-pane", "-t", f"{session}:", "-Z"),
             capture_output=True, text=True, timeout=5,
         )
     except FileNotFoundError:
@@ -483,7 +484,7 @@ def send_literal(target: Target, text: str) -> tuple[bool, str]:
         return False, f"no such session: {target.session}"
     try:
         r = subprocess.run(
-            ["tmux", "send-keys", "-t", target.as_tmux_target(), "-l", "--", text],
+            tmux_argv("send-keys", "-t", target.as_tmux_target(), "-l", "--", text),
             capture_output=True, text=True, timeout=10,
         )
     except FileNotFoundError:
@@ -501,7 +502,7 @@ def send_keys(target: Target, *keys: str) -> tuple[bool, str]:
         return False, f"no such session: {target.session}"
     try:
         r = subprocess.run(
-            ["tmux", "send-keys", "-t", target.as_tmux_target(), *keys],
+            tmux_argv("send-keys", "-t", target.as_tmux_target(), *keys),
             capture_output=True, text=True, timeout=10,
         )
     except FileNotFoundError:
@@ -533,7 +534,7 @@ def paste_buffer(target: Target, text: str) -> tuple[bool, str]:
     def cleanup_buffer() -> None:
         try:
             subprocess.run(
-                ["tmux", "delete-buffer", "-b", buffer_name],
+                tmux_argv("delete-buffer", "-b", buffer_name),
                 capture_output=True, text=True, timeout=5,
             )
         except (FileNotFoundError, subprocess.TimeoutExpired):
@@ -541,7 +542,7 @@ def paste_buffer(target: Target, text: str) -> tuple[bool, str]:
 
     try:
         r = subprocess.run(
-            ["tmux", "load-buffer", "-b", buffer_name, "-"],
+            tmux_argv("load-buffer", "-b", buffer_name, "-"),
             input=text, capture_output=True, text=True, timeout=10,
         )
     except FileNotFoundError:
@@ -552,8 +553,8 @@ def paste_buffer(target: Target, text: str) -> tuple[bool, str]:
         return False, (r.stderr or r.stdout).strip()
     try:
         r = subprocess.run(
-            ["tmux", "paste-buffer", "-d", "-b", buffer_name,
-             "-t", target.as_tmux_target()],
+            tmux_argv("paste-buffer", "-d", "-b", buffer_name,
+             "-t", target.as_tmux_target()),
             capture_output=True, text=True, timeout=10,
         )
     except FileNotFoundError:
@@ -636,8 +637,8 @@ def capture_pane_snapshot(name: str, lines: int = 20) -> str:
     string on any failure — never raises into request flow."""
     try:
         r = subprocess.run(
-            ["tmux", "capture-pane", "-e", "-p",
-             "-t", name, "-S", f"-{lines}"],
+            tmux_argv("capture-pane", "-e", "-p",
+             "-t", name, "-S", f"-{lines}"),
             capture_output=True, text=True, timeout=2,
         )
         return r.stdout if r.returncode == 0 else ""
