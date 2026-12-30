@@ -12,7 +12,7 @@ import argparse
 import math
 
 from .. import sessions, targeting
-from ..errors import SessionNotFound, UsageError
+from ..errors import SessionNotFound, TBError, Timeout, TmuxFailed, UsageError
 from ..targeting import Target
 
 
@@ -34,6 +34,15 @@ def require_target(expr: str) -> Target:
     if not sessions.exists(t.session):
         raise SessionNotFound(f"no such session: {t.session}")
     return t
+
+
+def wait_error(err: str, prefix: str = "") -> TBError:
+    """Map a ``sessions.wait_idle`` failure message to its typed error."""
+    if err.startswith("no such session"):
+        return SessionNotFound(prefix + err)
+    if err.startswith("timed out after"):
+        return Timeout(prefix + err)
+    return TmuxFailed(prefix + err)
 
 
 def positive_int(value: str) -> int:

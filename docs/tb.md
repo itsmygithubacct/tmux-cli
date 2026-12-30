@@ -376,9 +376,14 @@ launched `tb`.
 
 #### `tb wait <target> [--idle SEC] [--timeout SEC]`
 
-Blocks until the pane has been silent (capture unchanged) for `--idle`
-seconds. Default idle: 2. `--timeout 0` (default) means no timeout; any
-positive value exits 5 on expiry. Pairs nicely with `send` to say "fire
+Blocks until the pane has been silent for `--idle` seconds: no change in its
+text, colours, scrollback size or cursor. Default idle: 2. `--timeout 0`
+(default) means no timeout; any positive value exits 5 on expiry. Exits 3 if
+the session or pane goes away while waiting. The pane that is active at the
+start is the one watched, even if another window is selected later.
+
+Silence is not proof of completion: a program that thinks without printing
+looks idle. Choose an `--idle` longer than its longest quiet spell. Pairs nicely with `send` to say "fire
 command, wait for the shell to be ready again, read."
 
 ```bash

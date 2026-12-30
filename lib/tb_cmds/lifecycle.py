@@ -13,7 +13,6 @@ from ..tmux_bin import tmux_argv
 from ..errors import (
     SessionExists,
     SessionNotFound,
-    Timeout,
     TmuxFailed,
     UsageError,
 )
@@ -25,6 +24,7 @@ from ._common import (
     positive_float,
     positive_int,
     require_target,
+    wait_error,
 )
 
 
@@ -182,9 +182,7 @@ def cmd_stagger(args: argparse.Namespace) -> int:
                 t, idle_sec=args.idle, timeout_sec=args.timeout,
             )
             if not ok:
-                if "timed out" in err:
-                    raise Timeout(f"{name}: {err}")
-                raise TmuxFailed(f"waiting on {name}: {err}")
+                raise wait_error(err, f"waiting on {name}: ")
             waited = True
         elif not args.json and not args.quiet:
             sys.stdout.write(f"{name}: sent {desc}\n")

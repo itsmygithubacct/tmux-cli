@@ -12,12 +12,12 @@ import json
 import time
 
 from .. import output, sessions
-from ..errors import Timeout, TmuxFailed
 from ._common import (
     nonnegative_float,
     positive_float,
     positive_int,
     require_target,
+    wait_error,
 )
 
 
@@ -27,9 +27,7 @@ def cmd_wait(args: argparse.Namespace) -> int:
         t, idle_sec=args.idle, timeout_sec=args.timeout,
     )
     if not ok:
-        if "timed out" in err:
-            raise Timeout(err)
-        raise TmuxFailed(err)
+        raise wait_error(err)
     if args.json:
         output.emit_json({"idle_sec": args.idle})
     elif not args.quiet:

@@ -573,40 +573,100 @@ def paste_buffer(target: Target, text: str) -> tuple[bool, str]:
 # Wait / observe
 # -----------------------------------------------------------------------------
 
+# The most quiet time a single poll may add. If tb or the machine stalls,
+# nobody was looking at the pane, so the rest of the gap is not counted.
+_IDLE_MAX_STEP_SEC = 1.0
+# A tmux call can fail once on a busy machine; give up only when it keeps failing.
+_IDLE_MAX_FAILURES = 5
+
+_IDLE_STATE_FORMAT = (
+    "#{history_size} #{history_bytes} #{cursor_x} #{cursor_y} #{pane_dead}"
+)
+
+
+def _tmux_probe(*args: str) -> tuple[str, str]:
+    """Run one tmux query: ``("ok", stdout)``, ``("gone", err)`` or ``("error", err)``.
+
+    ``gone`` means tmux itself said that the target or the server no longer
+    exists. ``error`` is anything else and may be temporary.
+    """
+    try:
+        r = subprocess.run(tmux_argv(*args), capture_output=True, text=True,
+                           errors="replace", timeout=5)
+    except FileNotFoundError:
+        return "error", "tmux not found"
+    except subprocess.TimeoutExpired:
+        return "error", "tmux did not answer"
+    if r.returncode == 0:
+        return "ok", r.stdout
+    err = (r.stderr or r.stdout).strip()
+    gone = ("can't find", "no server running", "error connecting",
+            "server exited", "lost server")
+    return ("gone" if any(text in err for text in gone) else "error"), err
+
+
+def _idle_probe(pane_id: str) -> tuple[str, str]:
+    """Everything visible about a pane that changes when it prints something.
+
+    The text alone is not enough. It looks the same when only colours change,
+    and when identical lines scroll past, so the colours, the scrollback size
+    and the cursor are included. One tmux call reads both parts.
+    """
+    return _tmux_probe(
+        "capture-pane", "-p", "-e", "-J", "-S", "-200", "-t", pane_id, ";",
+        "display-message", "-p", "-t", pane_id, _IDLE_STATE_FORMAT,
+    )
+
+
 def wait_idle(target: Target, idle_sec: float,
               timeout_sec: float = 0) -> tuple[bool, str]:
     """Block until pane has been quiet for ``idle_sec`` seconds.
 
-    Quiet = no change in the captured pane content (the ``session_activity``
-    timer alone skips output that tmux doesn't mark as activity).
-    ``timeout_sec`` of 0 means no timeout.
-    """
-    if not exists(target.session):
-        return False, f"no such session: {target.session}"
+    Quiet = no change in the pane's text, colours, scrollback size or cursor.
+    The pane is resolved once at the start, so selecting another window does
+    not change which pane is watched. ``timeout_sec`` of 0 means no timeout.
 
-    deadline = time.monotonic() + timeout_sec if timeout_sec > 0 else None
-    # Compare captured content directly rather than its ``hash()``: hash()
-    # carries a (tiny) collision risk that would falsely read "quiet", and a
-    # 200-line capture is cheap to hold. ``None`` sentinel forces the first
-    # observation to count as a change.
-    last_content = None
-    last_change = time.monotonic()
+    A failure message starts with ``no such session`` when the session or pane
+    is missing or goes away, and with ``timed out after`` on expiry.
+    """
+    gone = f"no such session: {target.session}"
+    if not exists(target.session):
+        return False, gone
+    status, found = _tmux_probe(
+        "display-message", "-p", "-t", target.as_tmux_target(), "#{pane_id}")
+    pane_id = found.strip()
+    if status == "error":
+        return False, found
+    if status == "gone" or not pane_id.startswith("%"):
+        return False, f"no such session or pane: {target}"
+
+    started = last_seen = time.monotonic()
+    last_state: str | None = None
+    quiet = 0.0
+    failures = 0
     poll = 0.2
     while True:
-        ok, content = capture_target(target, lines=200)
-        if not ok:
-            return False, content
+        status, state = _idle_probe(pane_id)
         now = time.monotonic()
-        if content != last_content:
-            last_content = content
-            last_change = now
-        if now - last_change >= idle_sec:
-            return True, ""
-        if deadline and now >= deadline:
+        if status == "gone":
+            return False, f"{gone} (it went away while waiting)"
+        if status == "error":
+            failures += 1
+            if failures >= _IDLE_MAX_FAILURES:
+                return False, state
+        else:
+            failures = 0
+            if state == last_state:
+                quiet += min(now - last_seen, _IDLE_MAX_STEP_SEC)
+            else:
+                last_state = state
+                quiet = 0.0
+            if quiet >= idle_sec:
+                return True, ""
+        last_seen = now
+        if timeout_sec > 0 and now - started >= timeout_sec:
             return False, f"timed out after {timeout_sec}s"
         time.sleep(poll)
-
-
 
 
 # ---------------------------------------------------------------------------
